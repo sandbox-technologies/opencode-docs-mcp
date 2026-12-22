@@ -1,194 +1,125 @@
-import { DocPage, DocSection, DocsIndex, SearchResult } from './types.js';
+import MiniSearch from 'minisearch';
+import { pageUrl, type DocPage } from './docs.js';
 
-/**
- * Simple TF-IDF-like scoring for text search
- */
-function tokenize(text: string): string[] {
-  return text
+export interface Section {
+  title: string;
+  anchor: string;
+  level: number;
+  /** Text from this heading up to the next heading of any level */
+  body: string;
+  /** Text from this heading up to the next heading of the same or a higher level */
+  full: string;
+}
+
+export interface SearchHit {
+  page: DocPage;
+  section: Section;
+  url: string;
+  snippet: string;
+}
+
+const slug = (text: string): string =>
+  text
     .toLowerCase()
-    .replace(/[^\w\s]/g, ' ')
-    .split(/\s+/)
-    .filter(token => token.length > 2);
+    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+    .trim()
+    .replace(/\s/g, '-');
+
+export function splitSections(markdown: string): Section[] {
+  const lines = markdown.split('\n');
+  const heads: { line: number; level: number; title: string; anchor: string }[] = [];
+  const seen = new Map<string, number>();
+  let fence = '';
+  lines.forEach((text, line) => {
+    const mark = text.match(/^\s*(`{3,}|~{3,})/)?.[1];
+    if (mark) {
+      if (!fence) fence = mark;
+      else if (mark[0] === fence[0] && mark.length >= fence.length) fence = '';
+      return;
+    }
+    if (fence) return;
+    const heading = text.match(/^(#{1,6})\s+(.+?)\s*$/);
+    if (!heading) return;
+    const title = heading[2].replace(/`/g, '').replace(/\[(.+?)\]\(.*?\)/g, '$1');
+    const base = slug(title);
+    const count = seen.get(base) ?? 0;
+    seen.set(base, count + 1);
+    heads.push({ line, level: heading[1].length, title, anchor: count ? `${base}-${count}` : base });
+  });
+  return heads.map((head, i) => {
+    const end = heads[i + 1]?.line ?? lines.length;
+    const fullEnd = heads.slice(i + 1).find((other) => other.level <= head.level)?.line ?? lines.length;
+    return {
+      title: head.title,
+      anchor: head.anchor,
+      level: head.level,
+      body: lines.slice(head.line + 1, end).join('\n').trim(),
+      full: lines.slice(head.line, fullEnd).join('\n').trim(),
+    };
+  });
 }
 
-function calculateScore(query: string, content: string, title: string): number {
-  const queryTokens = tokenize(query);
-  const contentTokens = new Set(tokenize(content));
-  const titleTokens = new Set(tokenize(title));
-  
-  if (queryTokens.length === 0) return 0;
-  
-  let score = 0;
-  let titleMatches = 0;
-  let contentMatches = 0;
-  
-  for (const token of queryTokens) {
-    // Title matches are weighted higher
-    if (titleTokens.has(token)) {
-      titleMatches++;
-      score += 3;
-    }
-    if (contentTokens.has(token)) {
-      contentMatches++;
-      score += 1;
-    }
-    
-    // Partial matches for longer tokens
-    if (token.length > 4) {
-      for (const t of titleTokens) {
-        if (t.includes(token) || token.includes(t)) {
-          score += 1.5;
-        }
-      }
-      for (const c of contentTokens) {
-        if (c.includes(token) || token.includes(c)) {
-          score += 0.5;
-        }
-      }
-    }
-  }
-  
-  // Normalize by query length
-  const normalizedScore = score / queryTokens.length;
-  
-  // Boost exact phrase matches
-  const lowerContent = content.toLowerCase();
-  const lowerQuery = query.toLowerCase();
-  if (lowerContent.includes(lowerQuery)) {
-    return normalizedScore + 5;
-  }
-  
-  return normalizedScore;
+const STOP_WORDS = new Set(
+  'a an and are as at be by can do does for from how i in is it my of on or that the this to use using what when where which with you your opencode'.split(' '),
+);
+
+/** Lowercases, drops filler words, and removes a plural "s" so that "agents" matches "agent". */
+function term(word: string): string | null {
+  const lower = word.toLowerCase();
+  if (STOP_WORDS.has(lower)) return null;
+  return lower.length > 3 && /[^s]s$/.test(lower) ? lower.slice(0, -1) : lower;
 }
 
-function extractSnippet(content: string, query: string, contextLength: number = 200): string {
-  const lowerContent = content.toLowerCase();
-  const lowerQuery = query.toLowerCase();
-  const queryTokens = tokenize(query);
-  
-  // Try to find exact match first
-  let matchIndex = lowerContent.indexOf(lowerQuery);
-  
-  // If no exact match, find first matching token
-  if (matchIndex === -1) {
-    for (const token of queryTokens) {
-      matchIndex = lowerContent.indexOf(token);
-      if (matchIndex !== -1) break;
-    }
-  }
-  
-  if (matchIndex === -1) {
-    // Return start of content if no match found
-    return content.slice(0, contextLength * 2) + '...';
-  }
-  
-  const start = Math.max(0, matchIndex - contextLength);
-  const end = Math.min(content.length, matchIndex + contextLength);
-  
-  let snippet = content.slice(start, end);
-  
-  if (start > 0) snippet = '...' + snippet;
-  if (end < content.length) snippet = snippet + '...';
-  
-  return snippet;
+const SNIPPET = 500;
+
+function snippet(body: string, terms: string[]): string {
+  if (body.length <= SNIPPET) return body;
+  const lower = body.toLowerCase();
+  const found = terms.map((term) => lower.indexOf(term)).filter((i) => i >= 0);
+  const match = found.length ? Math.min(...found) : 0;
+  // Start on a line boundary so that code and lists stay readable.
+  const start = match < SNIPPET / 2 ? 0 : body.lastIndexOf('\n', match) + 1;
+  const from = match - start > SNIPPET / 2 ? match - SNIPPET / 2 : start;
+  const end = Math.min(body.length, from + SNIPPET);
+  return `${from > 0 ? '...' : ''}${body.slice(from, end).trim()}${end < body.length ? '...' : ''}`;
 }
 
-function extractSections(page: DocPage): DocSection[] {
-  const sections: DocSection[] = [];
-  const lines = page.content.split('\n');
-  
-  let currentSection: DocSection | null = null;
-  let currentContent: string[] = [];
-  
-  for (const line of lines) {
-    const headingMatch = line.match(/^(#{1,4})\s+(.+)$/);
-    
-    if (headingMatch) {
-      // Save previous section
-      if (currentSection) {
-        currentSection.content = currentContent.join('\n').trim();
-        if (currentSection.content) {
-          sections.push(currentSection);
-        }
-      }
-      
-      // Start new section
-      const title = headingMatch[2];
-      currentSection = {
-        title,
-        anchor: title.toLowerCase().replace(/\s+/g, '-').replace(/[^\w-]/g, ''),
-        content: '',
-        pagePath: page.path,
-      };
-      currentContent = [];
-    } else if (currentSection) {
-      currentContent.push(line);
-    }
-  }
-  
-  // Don't forget the last section
-  if (currentSection) {
-    currentSection.content = currentContent.join('\n').trim();
-    if (currentSection.content) {
-      sections.push(currentSection);
-    }
-  }
-  
-  return sections;
-}
+export class DocsSearch {
+  private sections = new Map<string, { page: DocPage; section: Section }>();
+  private index = new MiniSearch({
+    fields: ['title', 'page', 'body'],
+    processTerm: term,
+    searchOptions: {
+      boost: { title: 3, page: 4 },
+      prefix: (word) => word.length > 3,
+      fuzzy: (word) => (word.length > 5 ? 0.2 : false),
+    },
+  });
 
-export function searchDocs(index: DocsIndex, query: string, limit: number = 10): SearchResult[] {
-  const results: SearchResult[] = [];
-  
-  for (const page of index.pages) {
-    const score = calculateScore(query, page.content, page.title);
-    
-    if (score > 0) {
-      const allSections = extractSections(page);
-      const matchedSections = allSections.filter(section => 
-        calculateScore(query, section.content, section.title) > 0
-      );
-      
-      results.push({
-        score,
-        page,
-        matchedSections: matchedSections.slice(0, 3),
-        snippet: extractSnippet(page.content, query),
+  constructor(pages: Iterable<DocPage>) {
+    for (const page of pages) {
+      const words = `${page.title} ${page.category} ${page.path.split('/').slice(2).join(' ')}`;
+      splitSections(page.content).forEach((section, i) => {
+        const id = `${page.path}#${i}`;
+        this.sections.set(id, { page, section });
+        this.index.add({ id, title: section.title, page: words, body: section.body });
       });
     }
   }
-  
-  // Sort by score descending
-  results.sort((a, b) => b.score - a.score);
-  
-  return results.slice(0, limit);
-}
 
-export function searchByCategory(index: DocsIndex, category: string): DocPage[] {
-  return index.pages.filter(page => 
-    page.category.toLowerCase() === category.toLowerCase()
-  );
-}
-
-export function getPageByPath(index: DocsIndex, path: string): DocPage | undefined {
-  // Normalize path
-  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  return index.pages.find(page => 
-    page.path === normalizedPath || 
-    page.path === normalizedPath + '/' ||
-    page.path.replace(/\/$/, '') === normalizedPath.replace(/\/$/, '')
-  );
-}
-
-export function listCategories(index: DocsIndex): string[] {
-  const categories = new Set(index.pages.map(page => page.category));
-  return Array.from(categories).sort();
-}
-
-export function listAllPages(index: DocsIndex): Array<{ path: string; title: string; category: string }> {
-  return index.pages.map(page => ({
-    path: page.path,
-    title: page.title,
-    category: page.category,
-  }));
+  search(query: string, limit: number): SearchHit[] {
+    const hits: SearchHit[] = [];
+    const perPage = new Map<string, number>();
+    for (const result of this.index.search(query)) {
+      const { page, section } = this.sections.get(result.id)!;
+      const count = perPage.get(page.path) ?? 0;
+      // Two sections per page, so one long page cannot fill the results.
+      if (count === 2 || !section.body) continue;
+      perPage.set(page.path, count + 1);
+      const url = section.level === 1 ? pageUrl(page.path) : `${pageUrl(page.path)}#${section.anchor}`;
+      hits.push({ page, section, url, snippet: snippet(section.body, result.terms) });
+      if (hits.length === limit) break;
+    }
+    return hits;
+  }
 }

@@ -1,36 +1,28 @@
 {
   "name": "opencode-docs-mcp",
-  "version": "1.1.0",
-  "description": "MCP server for searching OpenCode documentation - Mintlify-style docs search for AI agents",
+  "version": "2.0.0",
+  "description": "MCP server for searching and reading the OpenCode documentation",
   "type": "module",
-  "main": "dist/index.js",
   "bin": {
-    "opencode-docs-mcp": "./dist/index.js"
+    "opencode-docs-mcp": "dist/index.js"
   },
   "files": [
     "dist",
-    "data",
-    "README.md",
-    "LICENSE"
+    "data"
   ],
   "scripts": {
     "build": "tsc",
-    "start": "node dist/index.js",
-    "start:remote": "node dist/remote-server.js",
     "dev": "tsc -w",
-    "scrape": "node dist/scraper.js",
-    "prepare": "npm run build && npm run scrape",
-    "prepublishOnly": "npm run build && npm run scrape"
+    "start": "node dist/index.js",
+    "snapshot": "npm run build && node dist/snapshot.js",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "prepare": "npm run build",
+    "prepublishOnly": "npm run snapshot && npm test"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "latest",
-    "cheerio": "^1.0.0-rc.12",
-    "zod": "latest"
-  },
-  "devDependencies": {
-    "@types/node": "latest",
-    "@vercel/node": "^3.0.0",
-    "typescript": "latest"
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "minisearch": "^7.2.0",
+    "zod": "^4.6.7"
   },
   "keywords": [
     "mcp",
@@ -40,22 +32,25 @@
     "ai",
     "llm",
     "model-context-protocol",
-    "mintlify",
     "cursor",
     "claude",
     "agent"
   ],
-  "author": "Inspector Team",
+  "author": "Sandbox Technologies",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/anthropics/opencode-docs-mcp.git"
+    "url": "git+https://github.com/sandbox-technologies/opencode-docs-mcp.git"
   },
   "bugs": {
-    "url": "https://github.com/anthropics/opencode-docs-mcp/issues"
+    "url": "https://github.com/sandbox-technologies/opencode-docs-mcp/issues"
   },
-  "homepage": "https://opencode.ai/docs/",
+  "homepage": "https://github.com/sandbox-technologies/opencode-docs-mcp#readme",
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "typescript": "^7.1.2"
   }
 }
