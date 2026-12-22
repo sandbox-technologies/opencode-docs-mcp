@@ -1,40 +1,37 @@
 # OpenCode Docs MCP Server
 
-[![npm version](https://badge.fury.io/js/opencode-docs-mcp.svg)](https://www.npmjs.com/package/opencode-docs-mcp)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![npm version](https://img.shields.io/npm/v/opencode-docs-mcp)](https://www.npmjs.com/package/opencode-docs-mcp)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A Mintlify-style MCP server that enables AI models to search and browse the [OpenCode](https://opencode.ai/docs/) documentation.
+An MCP server that lets AI agents search and read the [OpenCode](https://opencode.ai/docs/) documentation. It runs on your machine with `npx`, needs no API key, and reads pages live from opencode.ai.
 
-## ✨ Features
+This is a community project. It is not made by the OpenCode team.
 
-- **Full-text search** across 33+ documentation pages
-- **Category browsing** (Getting Started, Usage, Configure, Develop)
-- **Page retrieval** with full markdown content
-- **Auto-discovery** of documentation pages from navigation
-- **Auto-updating index** that refreshes every 24 hours
-- **Mintlify-style** tool descriptions and responses
+## Install
 
----
+You need Node.js 20 or later. Run the command for your client:
 
-## 🚀 Quick Start
+**OpenCode**
 
-### Option 1: Remote Server (Recommended - No Installation)
-
-Just add a URL to your MCP config:
-
-```json
-{
-  "mcpServers": {
-    "opencode-docs": {
-      "name": "opencode-docs",
-      "url": "https://tryinspector.com/api/opencode-docs/mcp",
-      "headers": {}
-    }
-  }
-}
+```bash
+opencode mcp add opencode-docs --global -- npx -y opencode-docs-mcp
 ```
 
-### Option 2: NPX (Local)
+**Claude Code**
+
+```bash
+claude mcp add --scope user opencode-docs -- npx -y opencode-docs-mcp
+```
+
+**Codex**
+
+```bash
+codex mcp add opencode-docs -- npx -y opencode-docs-mcp
+```
+
+**Cursor, Claude Desktop and other clients**
+
+Add this to your client's MCP config file. For Cursor that is `~/.cursor/mcp.json`. For Claude Desktop on macOS it is `~/Library/Application Support/Claude/claude_desktop_config.json`.
 
 ```json
 {
@@ -47,189 +44,43 @@ Just add a URL to your MCP config:
 }
 ```
 
-> ⚠️ **Using nvm, fnm, or volta?** You need the full path to npx:
-> ```bash
-> # Find your npx path
-> which npx
-> # Example: /Users/you/.nvm/versions/node/v20.19.5/bin/npx
-> ```
-> Then use the full path in your config:
-> ```json
-> {
->   "mcpServers": {
->     "opencode-docs": {
->       "command": "/Users/you/.nvm/versions/node/v20.19.5/bin/npx",
->       "args": ["-y", "opencode-docs-mcp"]
->     }
->   }
-> }
-> ```
+If a desktop app cannot find `npx`, which is common with nvm, fnm or Volta, use the full path that `which npx` prints as the `command`.
 
-### Option 3: Global Install
+## Tools
 
-```bash
-npm install -g opencode-docs-mcp
-```
+| Tool | What it does |
+|------|--------------|
+| `SearchOpenCodeDocs` | Finds the sections that best match a query, with snippets and links |
+| `GetOpenCodeDocPage` | Reads a page, or one section of it, as Markdown |
+| `BrowseOpenCodeDocs` | Lists every page by category |
 
-```json
-{
-  "mcpServers": {
-    "opencode-docs": {
-      "command": "opencode-docs-mcp"
-    }
-  }
-}
-```
+Then ask your agent something like "How do I add a remote MCP server in OpenCode?"
 
----
+## How it stays current
 
-## 📦 MCP Client Configuration
+- The page list comes from [opencode.ai/docs/llms.txt](https://opencode.ai/docs/llms.txt) and is checked when the server starts, then at most once an hour while you use it.
+- Pages are read live and cached for an hour.
+- Each release includes a copy of the docs. Search uses that copy, plus any page that is new or that you have read since the server started. If opencode.ai cannot be reached, pages come from the copy too, with a note saying so.
 
-### Cursor
+The docs cover OpenCode v2. The v1 docs are at [opencode.ai/v1/docs](https://opencode.ai/v1/docs/).
 
-Add to `~/.cursor/mcp.json`:
+## Upgrading from 1.x
 
-```json
-{
-  "mcpServers": {
-    "opencode-docs": {
-      "name": "opencode-docs",
-      "url": "https://tryinspector.com/api/opencode-docs/mcp",
-      "headers": {}
-    }
-  }
-}
-```
+- **The hosted server is gone.** If your config uses `https://tryinspector.com/api/opencode-docs/mcp`, replace it with one of the commands above.
+- **The tools have new names.** `search_opencode_docs` is now `SearchOpenCodeDocs`, `get_opencode_doc_page` is `GetOpenCodeDocPage`, and `BrowseOpenCodeDocs` replaces the browse and category tools.
+- **Node.js 20 or later is required.**
 
-### Claude Desktop
-
-Add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
-
-```json
-{
-  "mcpServers": {
-    "opencode-docs": {
-      "url": "https://tryinspector.com/api/opencode-docs/mcp"
-    }
-  }
-}
-```
-
-### OpenCode
-
-Add to your `opencode.json`:
-
-```json
-{
-  "mcp": {
-    "opencode-docs": {
-      "type": "remote",
-      "url": "https://tryinspector.com/api/opencode-docs/mcp"
-    }
-  }
-}
-```
-
----
-
-## 🛠 Available Tools
-
-| Tool | Description |
-|------|-------------|
-| `SearchOpenCodeDocs` | Search docs by query, returns relevant pages with contextual snippets and links |
-| `GetOpenCodeDocPage` | Get full content of a specific documentation page by path |
-| `BrowseOpenCodeDocs` | Get complete table of contents with all categories and pages |
-
----
-
-## 📚 Documentation Categories
-
-| Category | Pages | Topics |
-|----------|-------|--------|
-| **Getting Started** | 7 | Intro, Config, Providers, Network, Enterprise, Troubleshooting, Migration |
-| **Usage** | 8 | TUI, CLI, Web, IDE, Zen, Share, GitHub, GitLab |
-| **Configure** | 14 | Tools, Rules, Agents, Models, Themes, Keybinds, MCP Servers, etc. |
-| **Develop** | 4 | SDK, Server, Plugins, Ecosystem |
-
----
-
-## 📝 Example Usage
-
-Once connected, AI models can use the tools like:
-
-```
-User: "How do I configure MCP servers in OpenCode?"
-
-AI calls: SearchOpenCodeDocs({ query: "configure MCP servers" })
-
-Returns:
-### 1. [MCP servers](https://opencode.ai/docs/mcp-servers/)
-**Category:** Configure
-
-Add external tools to OpenCode using the Model Context Protocol...
-```
-
----
-
-## 🌐 Self-Hosting
-
-### Deploy to Vercel
-
-The remote server endpoint can be added to any Next.js project. See the source for the API route implementation.
-
-### Run Locally
+## Development
 
 ```bash
-git clone https://github.com/anthropics/opencode-docs-mcp
+git clone https://github.com/sandbox-technologies/opencode-docs-mcp.git
 cd opencode-docs-mcp
 npm install
-npm run build
-npm run scrape  # Pre-populate the docs index
-npm start
+npm test
 ```
 
----
+`npm run snapshot` rebuilds the bundled copy in `data/docs.json`. Publishing does this automatically.
 
-## 🔧 Development
+## License
 
-```bash
-# Install dependencies
-npm install
-
-# Build
-npm run build
-
-# Watch mode
-npm run dev
-
-# Re-scrape docs
-npm run scrape
-
-# Run locally
-npm start
-```
-
----
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
----
-
-## 📄 License
-
-MIT - see [LICENSE](LICENSE) for details.
-
----
-
-## 🔗 Links
-
-- [OpenCode Documentation](https://opencode.ai/docs/)
-- [Model Context Protocol](https://modelcontextprotocol.io/)
-- [OpenCode GitHub](https://github.com/anomalyco/opencode)
-- [npm Package](https://www.npmjs.com/package/opencode-docs-mcp)
+[MIT](LICENSE)
